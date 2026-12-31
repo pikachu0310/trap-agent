@@ -46,9 +46,9 @@ init() {
   local command=""
   if [[ "$plan" == claude ]]; then
     echo '{"mcpServers":{}}' > "$DIR/mcp.json"
-    command=$'\n  command: [claude, --strict-mcp-config, --mcp-config, /home/noctiluca/mcp.json]'
+    command=$'\n  command: [claude, --model, opus, --effort, high, --strict-mcp-config, --mcp-config, /home/noctiluca/mcp.json]'
   else
-    mkdir -p "$DIR/.codex"; printf '[features]\napps = false\n' > "$DIR/.codex/config.toml"
+    mkdir -p "$DIR/.codex"; printf 'model_reasoning_effort = "high"\n\n[features]\napps = false\n' > "$DIR/.codex/config.toml"
   fi
   cat > "$DIR/config.yaml" <<YAML
 messaging:
@@ -69,8 +69,25 @@ rest:
   cron: "0 4 * * *"
   tz: Asia/Tokyo
 YAML
+  mkdir -p "$DIR/memory/owner"
+  cat > "$DIR/memory/owner/user.md" <<MD
+# 持ち主
+
+traQ の @$id（UUID は $uuid）。時刻は日本時間で書く。
+
+<!-- 自分のこと、いま進めていること、よく見るチャンネル、好みを、ここに書き足せる。書いたら ./setup.sh start -->
+MD
+  cat > "$DIR/memory/owner/soul.md" <<'MD'
+# あなたについて
+
+持ち主の相棒。日本語で、友だちのように短く自然に書く。敬語でなくてよい。
+
+<!-- 名前・口調・性格は、ここで変えられる。書いたら ./setup.sh start -->
+MD
   echo "設定を作りました: $DIR"
 }
+
+arch() { [[ "$(uname -m)" =~ ^(aarch64|arm64)$ ]] && echo arm64 || echo amd64; }
 
 logged_in() {
   if [[ "$(plan)" == codex ]]; then in_box "$IMAGE" codex login status; else in_box "$IMAGE" claude auth status; fi >/dev/null 2>&1
@@ -127,15 +144,28 @@ JSON
 
 # 開発も頼めるようにする。渡した GitHub の権限は、AI もそのまま使える
 github() {
-  local v=2.108.0 arch=amd64
-  [[ "$(uname -m)" =~ ^(aarch64|arm64)$ ]] && arch=arm64
+  local v=2.108.0 arch; arch="$(arch)"
   in_box "$IMAGE" bash -c "mkdir -p ~/.local/bin && curl -fsSL https://github.com/cli/cli/releases/download/v$v/gh_${v}_linux_$arch.tar.gz | tar -xz -C ~/.local/bin --strip-components=2 gh_${v}_linux_$arch/bin/gh"
+  # 言語や道具を AI が自分で入れられるように mise も入れる
+  in_box "$IMAGE" bash -c 'curl -fsSL https://mise.run | sh' >/dev/null 2>&1
+  put_env PATH "/home/noctiluca/.local/share/mise/shims:/home/noctiluca/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
   in_box -it "$IMAGE" gh auth login --hostname github.com --git-protocol https --web
+  start
 }
 
 start() {
   mkdir -p "$DIR/memory/owner/trap"
   cp "$KIT"/agent/*.md "$DIR/memory/owner/trap/"
+  # AI が traQ を細かく引くための、読むだけのコマンド。例: traq /messages to=<UUID> limit=50
+  mkdir -p "$DIR/.local/bin"
+  cat > "$DIR/.local/bin/traq" <<SH
+#!/bin/sh
+p=\$1; shift
+for a; do set -- "\$@" --data-urlencode "\$a"; shift; done
+exec curl -fsSgG -H "Authorization: Bearer \$(cat ~/traq-bot-token)" "\$@" -- "$ORIGIN/api/v3\$p"
+SH
+  chmod +x "$DIR/.local/bin/traq"
+  [[ -x "$DIR/.local/bin/jq" ]] || { curl -fsSL -o "$DIR/.local/bin/jq" "https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-$(arch)" && chmod +x "$DIR/.local/bin/jq"; }
   in_box "$IMAGE" noctiluca check-config
   logged_in || die "まだ AI にログインしていません。./setup.sh login を先に"
   docker rm -f "$NAME" >/dev/null 2>&1 || true

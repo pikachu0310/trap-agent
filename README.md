@@ -23,7 +23,7 @@
 | 説明 | `持ち主の頼みで、調べもの・まとめ・開発を手伝う AI。頼みに要る投稿を、持ち主の AI サービスに送る` |
 | 動作モード | WebSocket |
 
-できたら、詳細の「購読イベント」で `MENTION_MESSAGE_CREATED` と `DIRECT_MESSAGE_CREATED` の2つを選び、「認証情報」のアクセストークンをコピーします。
+できたら、詳細の「購読イベント」で `MENTION_MESSAGE_CREATED`・`DIRECT_MESSAGE_CREATED`・`BOT_MESSAGE_STAMPS_UPDATED` の3つを選び、「認証情報」のアクセストークンをコピーします。
 
 **2. 入れる。** 聞かれるのは traP ID・プラン・トークンの3つです。続けて出る URL をブラウザで開き、自分のプランでログインします（Claude は、そのあと画面に出るトークンを貼ります）。終わると、そのまま動き始めます
 ```sh
@@ -31,7 +31,7 @@ git clone https://github.com/pikachu0310/trap-agent && cd trap-agent
 ./setup.sh
 ```
 
-**3. 頼む。** 自分の Bot に DM で「自己紹介して」と送り、返事が来たら使えます。チャンネルでは `@BOT_…` を付けて呼びます
+**3. 頼む。** 自分の Bot に DM で「自己紹介して」と送ります。公開の投稿を読んで、あなたのことと、いま手伝えそうなことを返してくれます。チャンネルでは `@BOT_…` を付けて呼びます
 ```
 #team/SysAd と #random で、自分が返事してないものと締切をまとめて。毎朝9時にも送って
 この障害、前にも似たのあった？ どう直したかも教えて（投稿の URL）
@@ -44,9 +44,14 @@ git clone https://github.com/pikachu0310/trap-agent && cd trap-agent
 | Wiki と CodiMD も調べる | `./setup.sh search` |
 | Issue を直して PR を出す | `./setup.sh github` |
 
-打つと、そのまま Bot も動かし直します（`github` は動かし直さなくても使えます）。
+打つと、そのまま Bot も動かし直します。
 
 Grafana は、infra チームの中で共有されている Grafana MCP のユーザー名とパスワードを聞かれます。入れたら、アラートの投稿の URL を付けて「このアラート調べて」と頼みます。読むだけで、書く操作はできません。本物の Grafana ではまだ試していないので、つながらなかったら教えてください。
+
+## 自分用に育てる
+- **直してほしいことは、その場で言う。** 覚えて、次から直ります。好み・進めていること・よく見るチャンネルも覚えていきます
+- **口調や性格を変える:** `~/.config/trap-agent/memory/owner/soul.md`。自分のことを書いておく所は、同じ場所の `user.md`。書いたら `./setup.sh start`
+- **頭の良さと使う量:** 初めは Claude が Opus、考える量はどちらのプランも high です。プランの枠がきついときは、`config.yaml` の `--effort`（ChatGPT は `.codex/config.toml`）を `medium` に下げます
 
 ## 約束
 - **traQ を AI の投稿で埋めない。** 返事は1回の頼みに1通、毎朝のまとめは DM に送るよう、AI に指示してあります。守らなかったら、[traP.md](agent/traP.md) を直しましょう
@@ -58,7 +63,7 @@ Grafana は、infra チームの中で共有されている Grafana MCP のユ�
 - Claude や ChatGPT につないである Gmail や Drive は、Bot からは使えません
 
 ## 困ったとき
-- **返事が来ない:** Bot との DM を見る。失敗した理由は、チャンネルで呼んだときも DM に届きます。`401` とあれば `./setup.sh login` のあと `./setup.sh start`。DM にも無ければ `./setup.sh log` と、購読イベントの2つを見る
+- **返事が来ない:** Bot との DM を見る。失敗した理由は、チャンネルで呼んだときも DM に届きます。`401` とあれば `./setup.sh login` のあと `./setup.sh start`。DM にも無ければ `./setup.sh log` と、購読イベントの3つを見る
 - **PC を止めていた:** Docker が起動すれば Bot も動き出し、止まっていた間の頼みに答えます（24時間以内・200件まで）
 - **ほかのこと:** traQ の `#team/SysAd/genAI` へ
 

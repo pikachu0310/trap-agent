@@ -64,8 +64,8 @@ messaging:
 model:
   type: $plan$command
 heartbeat:
-  enabled: false  # 呼ばれていない間はプランを使わない
-rest:
+  enabled: false  # 1時間ごとの見回りはしない
+rest:  # 毎朝4時に、覚えたことを整理する（少しだけプランを使う）
   cron: "0 4 * * *"
   tz: Asia/Tokyo
 YAML
@@ -98,14 +98,26 @@ login() {
   if [[ "$(plan)" == codex ]]; then
     in_box "$IMAGE" bash -c 'command -v codex || curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh' >/dev/null 2>&1 || true
     in_box "$IMAGE" codex --version >/dev/null 2>&1 || die "入れられませんでした。ネットにつながっているかを見て、./setup.sh login をもう一度"
-    in_box -it "$IMAGE" codex login --device-auth
+    in_box -it "$IMAGE" codex login --device-auth || die "ログインが終わりませんでした。./setup.sh login をもう一度"
   else
     in_box "$IMAGE" bash -c 'command -v claude || curl -fsSL https://claude.ai/install.sh | bash' >/dev/null 2>&1 || true
     in_box "$IMAGE" claude --version >/dev/null 2>&1 || die "入れられませんでした。ネットにつながっているかを見て、./setup.sh login をもう一度"
-    in_box -it "$IMAGE" claude setup-token
+    in_box -it "$IMAGE" claude setup-token || die "ログインが終わりませんでした。./setup.sh login をもう一度"
     local t; read -rsp "上に出たトークンを貼る（画面には出ません）: " t; echo
+    [[ -n "$t" ]] || die "トークンが空です。./setup.sh login をもう一度"
     put_env CLAUDE_CODE_OAUTH_TOKEN "$t"
   fi
+}
+
+# BOT Console でトークンを作り直したとき
+bot_status() {  # 標準入力のトークンで traQ に入れるか（200 なら入れる、401 なら古い）
+  printf 'header = "Authorization: Bearer %s"\n' "$(cat)" | curl -sS -o /dev/null -w '%{http_code}' --config - "$ORIGIN/api/v3/users/me" 2>/dev/null || true
+}
+token() {
+  local t; read -rsp "Bot の新しいアクセストークン（画面には出ません）: " t; echo
+  [[ "$(printf '%s' "$t" | bot_status)" == 200 ]] || die "このトークンでは traQ に入れませんでした。コピーし直してください"
+  (umask 077; printf '%s' "$t" > "$DIR/traq-bot-token")
+  start
 }
 
 # Wiki と CodiMD も調べられるようにする（traQ だけなら要らない）
@@ -162,29 +174,45 @@ start() {
 #!/bin/sh
 p=\$1; shift
 for a; do set -- "\$@" --data-urlencode "\$a"; shift; done
-exec curl -fsSgG -H "Authorization: Bearer \$(cat ~/traq-bot-token)" "\$@" -- "$ORIGIN/api/v3\$p"
+printf 'header = "Authorization: Bearer %s"\n' "\$(cat ~/traq-bot-token)" | curl -fsSgG --config - "\$@" -- "$ORIGIN/api/v3\$p"
 SH
   chmod +x "$DIR/.local/bin/traq"
   [[ -x "$DIR/.local/bin/jq" ]] || { curl -fsSL -o "$DIR/.local/bin/jq" "https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-$(arch)" && chmod +x "$DIR/.local/bin/jq"; }
   in_box "$IMAGE" noctiluca check-config
+  [[ "$(bot_status < "$DIR/traq-bot-token")" != 401 ]] || die "Bot のトークンが古いか、違っています。BOT Console の物をコピーして ./setup.sh token"
   logged_in || die "まだ AI にログインしていません。./setup.sh login を先に"
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker run -d --name "$NAME" --restart unless-stopped "${EXTRA[@]}" \
     --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
     -v "$DIR:/home/noctiluca" --env-file "$DIR/environment" "$IMAGE" >/dev/null
+  sleep 5
+  if [[ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$NAME")" != "true 0" ]]; then
+    docker stop "$NAME" >/dev/null; docker logs --tail 5 "$NAME" >&2
+    die "すぐに止まってしまいました。上の記録を見てください"
+  fi
   echo "動きました。traQ で自分の Bot に「自己紹介して」と DM してください"
+}
+
+# 同じ Docker をほかの人も使っていて、その人の trap-agent があるときは、自分の名前を付けて分ける
+pick_name() {
+  local mine="trap-agent-$(id -un)" binds
+  binds="$(docker inspect -f '{{join .HostConfig.Binds "\n"}}' trap-agent 2>/dev/null)" || binds=""
+  if docker inspect "$mine" >/dev/null 2>&1 || { [[ -n "$binds" ]] && ! grep -qF "$DIR:/home/noctiluca" <<< "$binds"; }; then NAME="$mine"; fi
 }
 
 main() {
   command -v docker >/dev/null || die "Docker が見つかりません。README の「用意する物」を見てください"
+  docker info >/dev/null 2>&1 || die "Docker が動いていないか、使う権限がありません。Docker を起動してください（WSL なら、Docker Desktop の設定の WSL Integration も見てください）"
+  pick_name
   [[ "$1" == all || "$1" == init || -e "$DIR/config.yaml" ]] || die "まだ設定がありません。先に ./setup.sh だけで動かしてください"
   case "$1" in
     all) init; login; start ;;
-    init|login|start|search|grafana|github) "$1" ;;
+    init|login|start|token|search|grafana|github) "$1" ;;
     update) git -C "$KIT" pull --ff-only; exec "$KIT/setup.sh" start ;;
     stop) docker stop "$NAME" ;;
+    remove) docker rm -f "$NAME" ;;
     log) docker logs -f --tail 100 "$NAME" ;;
-    *) die "使い方: ./setup.sh [login|start|stop|log|update|search|grafana|github]" ;;
+    *) die "使い方: ./setup.sh [login|start|stop|log|update|token|remove|search|grafana|github]" ;;
   esac
 }
 main "${1:-all}"

@@ -20,6 +20,15 @@ Bot は自分の PC かサーバーの Docker で動き、それが起きてい�
 - Docker と git。ディスクは 1GB ほど使います。Windows は WSL2 の中で打ちます
 - 部内の投稿を読ませるので、会話を学習に使わせない設定にしておく（Claude は「設定 → プライバシー」、ChatGPT は「設定 → データコントロール」）
 
+## 入れる前に知っておくこと
+**AI は、Docker の中で、確認を挟まずに動きます。** コマンドの実行もファイルの変更も、Claude Code や Codex の「許可しますか？」は出ず、全部自動で通ります（Codex は `danger-full-access`）。土台の noctiluca がそういう作りです。
+
+- **触れる物:** PC のファイルは `~/.config/trap-agent` の中だけです。ここには Bot のトークンと AI のログイン、足したときの Grafana・GitHub の認証情報も入っていて、AI からも読めます
+- **外への通信は止めていません。** 読んだページや投稿に悪い指示が書かれていて、AI が従ってしまうと、読める物を外に送ったり、つないだ先を変えたりできてしまいます。従わないよう指示はしてありますが、防ぎ切れる物ではありません
+- **渡す権限は、漏れたり書き換えられたりしても困らない物だけにしてください。** Claude や ChatGPT につないである Gmail や Drive は、Bot からは使えない設定です
+- **ほかの人が Bot に送った DM やメンション**は、AI には届きませんが、本文は自分の PC の中に残ります
+- **呼ばなくても、毎朝4時に少しだけプランを使います**（覚えたことの整理）。休ませるときは `./setup.sh stop`
+
 ## 始める
 **1. Bot を作る。** [BOT Console](https://bot-console.trap.jp) で「新規作成」
 
@@ -64,12 +73,8 @@ git clone https://github.com/pikachu0310/trap-agent && cd trap-agent
 - **AI を使わない人を困らせない。** 分かったことは、AI なしで読める形で元のチャンネルや Wiki に残します。AI を使うのが前提の頼み方や手順にはしません
 - **自分の頼みだけに使う。** 自分のプランでほかの人の頼みに答えることは、[Claude](https://code.claude.com/docs/en/legal-and-compliance) でも [ChatGPT](https://openai.com/policies/sign-in-with-chatgpt-terms/) でも認められていません。ほかの人の呼びかけには反応しない設定（`~/.config/trap-agent/config.yaml` の `trust: {}`）にしてあるので、消さないでください
 
-## AI が触れる物
-- PC のファイルは `~/.config/trap-agent` の中だけです。ここには Bot のトークンと、足したときの Grafana・GitHub の認証情報も入っていて、AI からも読めます。渡して困る権限は足さないでください
-- Claude や ChatGPT につないである Gmail や Drive は、Bot からは使えません
-
 ## 困ったとき
-- **返事が来ない:** Bot との DM を見る。失敗した理由は、チャンネルで呼んだときも DM に届きます。`401` とあれば `./setup.sh login` のあと `./setup.sh start`。DM にも無ければ `./setup.sh log` と、購読イベントの3つを見る
+- **返事が来ない:** Bot との DM を見る。失敗した理由は、チャンネルで呼んだときも DM に届きます。AI の `401` なら `./setup.sh login` のあと `./setup.sh start`。DM にも無ければ、購読イベントの3つと `./setup.sh log` を見る。`authenticate traQ bot` とあれば、Bot のトークンが古いので `./setup.sh token`
 - **PC を止めていた:** Docker が起動すれば Bot も動き出し、止まっていた間の頼みに答えます（24時間以内・200件まで）
 - **ほかのこと:** traQ の `#team/SysAd/genAI` へ
 
@@ -77,6 +82,6 @@ git clone https://github.com/pikachu0310/trap-agent && cd trap-agent
 |---|---|
 | 新しい手順を取り込む | `./setup.sh update` |
 | 止める・また動かす | `./setup.sh stop` ・ `./setup.sh start` |
-| やめる | `docker rm -f trap-agent` のあと、BOT Console で Bot を消し、`~/.config/trap-agent` を消す |
+| やめる | `./setup.sh remove` のあと、BOT Console で Bot を消し、`~/.config/trap-agent` を消す |
 
 直したい手順や足したい使い方があれば、[agent/手順.md](agent/手順.md) への PR を歓迎します。
